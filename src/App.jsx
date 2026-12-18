@@ -1,9 +1,10 @@
 import { useState, useRef } from 'react'
 import './App.css'
-import { procesarNomina } from './procesarNomina'
+import { procesarNomina, CLIENTES } from './procesarNomina'
 
 function App() {
   const [isHelpExpanded, setIsHelpExpanded] = useState(false)
+  const [empresa, setEmpresa] = useState('')
   const [fecha, setFecha] = useState('')
   const [archivoExcel, setArchivoExcel] = useState(null)
   const [dragActive, setDragActive] = useState(false)
@@ -62,16 +63,16 @@ function App() {
   }
 
   const handleGenerar = async () => {
-    if (!fecha || !archivoExcel || !archivoLibro) return
+    if (!empresa || !fecha || !archivoExcel || !archivoLibro) return
     setProcesando(true)
     setResultado(null)
     setErrorMsg(null)
     try {
-      const { buffer, encontrados, noEncontrados, sinFila, nuevosEmpleados } = await procesarNomina(archivoExcel, fecha, archivoLibro)
+      const { buffer, encontrados, noEncontrados, sinFila, nuevosEmpleados, nombreArchivo } = await procesarNomina(archivoExcel, fecha, archivoLibro, empresa)
 
       const [y, m] = fecha.split('-')
       const meses = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic']
-      const nombreBase = `LIBRO SALARIOS - ${meses[parseInt(m, 10) - 1]} ${y}`
+      const nombreBase = nombreArchivo(meses[parseInt(m, 10) - 1], y)
 
       // Descargar Excel
       const xlsxBlob = new Blob([buffer], {
@@ -159,26 +160,33 @@ function App() {
                 <li>
                   <span className="step-number">1</span>
                   <div>
-                    <strong>Selecciona el mes</strong>
-                    <p>Elige el mes y año de la nómina que deseas procesar.</p>
+                    <strong>Selecciona la empresa</strong>
+                    <p>Elige el cliente (Brands Guatemala, Siemens) para usar su mapeo de columnas.</p>
                   </div>
                 </li>
                 <li>
                   <span className="step-number">2</span>
                   <div>
-                    <strong>Sube el archivo de datos</strong>
-                    <p>Arrastra o selecciona el Excel de nómina exportado del sistema (formato "Datos marzo").</p>
+                    <strong>Selecciona el mes</strong>
+                    <p>Elige el mes y año de la nómina que deseas procesar.</p>
                   </div>
                 </li>
                 <li>
                   <span className="step-number">3</span>
                   <div>
-                    <strong>Sube el Libro de Salarios</strong>
-                    <p>Sube el archivo LIBRO SALARIOS acumulado (el que descargaste del mes anterior).</p>
+                    <strong>Sube el archivo de datos</strong>
+                    <p>Arrastra o selecciona el Excel de nómina exportado del sistema.</p>
                   </div>
                 </li>
                 <li>
                   <span className="step-number">4</span>
+                  <div>
+                    <strong>Sube el Libro de Salarios</strong>
+                    <p>Sube el archivo LIBRO SALARIOS acumulado del cliente (el que descargaste del mes anterior).</p>
+                  </div>
+                </li>
+                <li>
+                  <span className="step-number">5</span>
                   <div>
                     <strong>Genera el archivo</strong>
                     <p>Presiona "Generar archivo" y se descargará el LIBRO SALARIOS actualizado con los datos del mes.</p>
@@ -200,6 +208,28 @@ function App() {
             <div className="card-body">
               <div className="form-section">
                 
+                {/* Campo de empresa */}
+                <div className="form-group">
+                  <label className="label">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M3 21h18"/>
+                      <path d="M5 21V7l7-4 7 4v14"/>
+                      <path d="M9 21v-4h6v4"/>
+                    </svg>
+                    Empresa / Cliente
+                  </label>
+                  <select
+                    value={empresa}
+                    onChange={(e) => { setEmpresa(e.target.value); setResultado(null); setErrorMsg(null) }}
+                    className="select-input"
+                  >
+                    <option value="" disabled>Selecciona una empresa...</option>
+                    {Object.entries(CLIENTES).map(([id, cfg]) => (
+                      <option key={id} value={id}>{cfg.label}</option>
+                    ))}
+                  </select>
+                </div>
+
                 {/* Campo de mes */}
                 <div className="form-group">
                   <label className="label">
@@ -355,7 +385,7 @@ function App() {
                 {/* Botón de acción */}
                 <button
                   className="btn-primary"
-                  disabled={!fecha || !archivoExcel || !archivoLibro || procesando}
+                  disabled={!empresa || !fecha || !archivoExcel || !archivoLibro || procesando}
                   onClick={handleGenerar}
                 >
                   {procesando ? (

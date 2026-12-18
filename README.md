@@ -12,11 +12,47 @@ Cada mes, el sistema de nómina exporta un Excel con los valores de todos los em
 
 El flujo completo es:
 
-1. El usuario selecciona el **mes a procesar**.
-2. Sube el **Libro de datos mensual** (el Excel exportado del sistema, con una fila por empleado).
-3. Sube el **Libro de Salarios** acumulado del mes anterior (el que se descargó la vez anterior, o la plantilla base si es enero).
-4. Presiona **Generar archivo**.
-5. Se descarga el Libro de Salarios con los datos del mes ya escritos. Ese archivo descargado es el que se usará como entrada en el mes siguiente.
+1. El usuario selecciona la **empresa/cliente** (Brands Guatemala o Siemens).
+2. El usuario selecciona el **mes a procesar**.
+3. Sube el **Libro de datos mensual** (el Excel exportado del sistema, con una fila por empleado).
+4. Sube el **Libro de Salarios** acumulado del mes anterior (el que se descargó la vez anterior, o la plantilla base si es enero).
+5. Presiona **Generar archivo**.
+6. Se descarga el Libro de Salarios con los datos del mes ya escritos. Ese archivo descargado es el que se usará como entrada en el mes siguiente.
+
+---
+
+## Clientes parametrizados
+
+La configuración de cada cliente vive en `CLIENTES` dentro de `src/procesarNomina.js`. Cada entrada define:
+
+- `label`: nombre mostrado en el selector.
+- `nombreEmpleado(emp)`: cómo armar el nombre para casar contra el nombre de hoja.
+- `celdas`: lista de destinos `{ col, headers }` (un header = escribe si hay valor; varios headers = escribe la suma) o `{ col, computed }` (valor calculado).
+- `nombreArchivo(mes, anio)`: nombre del archivo descargado.
+
+### Brands Guatemala
+Export con columnas "Salario Nominal", "540 IGSS", etc. Nombre: columna `Nombre completo de la empleada  (Employee Full Name)`.
+
+### Siemens
+Export con columnas en inglés/español ("Base Salary (Salario Base)", "Net Pay", etc.). Nombre: `Legal Surname ` + `Employee Legal First Name` (apellidos primero). Mapeo:
+
+| Columna | Fuente en el archivo de datos |
+|---------|-------------------------------|
+| D, H | Base Salary (Salario Base) |
+| E | Days Worked |
+| I | Extra Hours 50% + Extra Hours (Holiday) 200% |
+| K | Vacations Day (Vacaciones)_Current |
+| L | Comisiones (Comisiones) + Comisiones from June |
+| N | Employee Contribution Social Security (Deducción IGSS) |
+| O | Income Tax (Impuesto sobre la Renta) |
+| P | Total Deduction − IGSS − ISR |
+| R | Housing Allowance + Other Variable Payments + Transportation Allowances / Support |
+| T | Incentive Bonus |
+| W | Net Pay |
+
+Reglas de negocio aplicadas: horas extras (1.5/2/festivas) van al devengado extraordinario (I); comisiones tiene columna propia (L); el resto de devengos que no sean salario, bonificación incentivo/decreto, horas extras ni comisiones va a Otras Bonificaciones (R). Viáticos, salary Revision, Bono Especial, Otras bonificaciones afectas al ISR y Bonificación mensual upto May **no** forman parte del Total Earning (informativas) y no se escriben.
+
+Para agregar un cliente nuevo: añadir una entrada a `CLIENTES` (el selector de la UI se llena solo desde ese objeto).
 
 ---
 

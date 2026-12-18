@@ -66,27 +66,79 @@ function setCellFormula(sheetXml, cellRef, formula) {
   return sheetXml.replace(re, '<c r="' + cellRef + '"' + sAttr + '><f>' + formula + '</f><v>0</v></c>')
 }
 
-// --- Column mapping ---
+// --- Client configurations ---
+//
+// celdas: lista de destinos en el libro.
+//   { col, headers: [...] }        -> 1 header: escribe solo si hay valor numerico.
+//                                     Varios headers: escribe la SUMA siempre (0 si no hay).
+//   { col, computed: fn(emp) }     -> valor calculado, se escribe siempre.
+// nombreEmpleado: fn(emp) -> string con el nombre para casar contra el nombre de hoja.
 
-const MAPEO = [
-  ['Salario Nominal', 'D'],
-  ['D\u00edas a pagar (Payable Days)', 'E'],
-  ['010 Salario (Basic Salary)', 'H'],
-  ['150 Vacaciones en Planilla (Holidays in Payroll)', 'K'],
-  ['120 Comisiones (Commissions)', 'L'],
-  ['540 IGSS', 'N'],
-  ['550 ISR', 'O'],
-  ['070 Car Allowance (Car Allowance)', 'R'],
-  ['050 Bonificaci\u00f3n Decreto (Decree Bonus)', 'T'],
-  ['Total Neto', 'W'],
-]
+export const CLIENTES = {
+  brands: {
+    label: 'Brands Guatemala',
+    nombreArchivo: (mes, anio) => `LIBRO SALARIOS - ${mes} ${anio}`,
+    nombreEmpleado: (emp) => emp['Nombre completo de la empleada  (Employee Full Name)'],
+    celdas: [
+      { col: 'D', headers: ['Salario Nominal'] },
+      { col: 'E', headers: ['Días a pagar (Payable Days)'] },
+      { col: 'H', headers: ['010 Salario (Basic Salary)'] },
+      { col: 'K', headers: ['150 Vacaciones en Planilla (Holidays in Payroll)'] },
+      { col: 'L', headers: ['120 Comisiones (Commissions)'] },
+      { col: 'N', headers: ['540 IGSS'] },
+      { col: 'O', headers: ['550 ISR'] },
+      { col: 'P', headers: [
+        'Prestamo Interno de SPB  (SPB Internal Loan)',
+        '570 Seguro Médico (Medical Insurance)',
+        '510 Boleto de Ornato (Ornament Ticket)',
+      ] },
+      { col: 'R', headers: ['070 Car Allowance (Car Allowance)'] },
+      { col: 'T', headers: ['050 Bonificación Decreto (Decree Bonus)'] },
+      { col: 'W', headers: ['Total Neto'] },
+    ],
+  },
+  siemens: {
+    label: 'Siemens',
+    nombreArchivo: (mes, anio) => `LIBRO SALARIOS - Siemens - ${mes} ${anio}`,
+    nombreEmpleado: (emp) => {
+      const apellido = String(emp['Legal Surname '] ?? '').trim()
+      const nombre = String(emp['Employee Legal First Name'] ?? '').trim()
+      return (apellido + ' ' + nombre).trim()
+    },
+    celdas: [
+      { col: 'D', headers: ['Base Salary (Salario Base)'] },
+      { col: 'E', headers: ['Days Worked'] },
+      { col: 'H', headers: ['Base Salary (Salario Base)'] },
+      { col: 'I', headers: [
+        'Extra Hours 50% (Horas Extra) 50% (Current Month)',
+        'Extra Hours (Holiday) 200% (Current Month)',
+      ] },
+      { col: 'K', headers: ['Vacations Day (Vacaciones)_Current'] },
+      { col: 'L', headers: ['Comisiones (Comisiones)', 'Comisiones from June'] },
+      { col: 'N', headers: ['Employee Contribution Social Security (Deducción IGSS)'] },
+      { col: 'O', headers: ['Income Tax (Impuesto sobre la Renta)'] },
+      { col: 'P', computed: (emp) => {
+        const num = (v) => { const n = Number(v); return isNaN(n) ? 0 : n }
+        return num(emp['Total Deduction'])
+          - num(emp['Employee Contribution Social Security (Deducción IGSS)'])
+          - num(emp['Income Tax (Impuesto sobre la Renta)'])
+      } },
+      { col: 'R', headers: [
+        'Housing Allowance',
+        'Other Variable Payments',
+        'Transportation Allowances / Support',
+      ] },
+      { col: 'T', headers: ['Incentive Bonus'] },
+      { col: 'W', headers: ['Net Pay'] },
+    ],
+  },
+}
 
-// Column P = sum of these three source fields
-const COLS_P = [
-  'Prestamo Interno de SPB  (SPB Internal Loan)',
-  '570 Seguro M\u00e9dico (Medical Insurance)',
-  '510 Boleto de Ornato (Ornament Ticket)',
-]
+function num(v) {
+  if (v === undefined || v === null || v === '') return NaN
+  const n = Number(v)
+  return isNaN(n) ? NaN : n
+}
 
 // --- Main function ---
 
@@ -94,8 +146,12 @@ const COLS_P = [
  * @param {File}   archivoExcel  Monthly data file uploaded by user
  * @param {string} mesAnio       "YYYY-MM" from the month input
  * @param {File}   archivoLibro  LIBRO SALARIOS file uploaded by user
+ * @param {string} clienteId     key of CLIENTES ('brands' | 'siemens')
  */
-export async function procesarNomina(archivoExcel, mesAnio, archivoLibro) {
+export async function procesarNomina(archivoExcel, mesAnio, archivoLibro, clienteId = 'brands') {
+  const cfg = CLIENTES[clienteId]
+  if (!cfg) throw new Error('Cliente no configurado: ' + clienteId)
+
   const [, monthStr] = mesAnio.split('-')
   const month = parseInt(monthStr, 10) // 1-12
   const row = 20 + month               // row 21=Jan, row 22=Feb, ..., row 32=Dec
@@ -146,7 +202,7 @@ export async function procesarNomina(archivoExcel, mesAnio, archivoLibro) {
 
   // 5. Process each employee
   for (const emp of empleados) {
-    const nombreCompleto = emp['Nombre completo de la empleada  (Employee Full Name)']
+    const nombreCompleto = cfg.nombreEmpleado(emp)
     if (!nombreCompleto) continue
 
     const sheetName = encontrarHoja(String(nombreCompleto).trim(), sheetNames)
@@ -159,20 +215,21 @@ export async function procesarNomina(archivoExcel, mesAnio, archivoLibro) {
     let xml = await zip.file(sheetPath).async('string')
 
     // Write each mapped column value
-    for (const [header, col] of MAPEO) {
-      const val = emp[header]
-      if (val !== undefined && val !== null && val !== '') {
-        const num = Number(val)
-        if (!isNaN(num)) xml = setCellValue(xml, col + row, num)
+    for (const celda of cfg.celdas) {
+      if (celda.computed) {
+        const v = num(celda.computed(emp))
+        xml = setCellValue(xml, celda.col + row, isNaN(v) ? 0 : v)
+      } else if (celda.headers.length === 1) {
+        const v = num(emp[celda.headers[0]])
+        if (!isNaN(v)) xml = setCellValue(xml, celda.col + row, v)
+      } else {
+        const suma = celda.headers.reduce((acc, h) => {
+          const v = num(emp[h])
+          return acc + (isNaN(v) ? 0 : v)
+        }, 0)
+        xml = setCellValue(xml, celda.col + row, suma)
       }
     }
-
-    // Column P = sum of three discount fields
-    const valP = COLS_P.reduce((acc, h) => {
-      const v = Number(emp[h])
-      return acc + (isNaN(v) ? 0 : v)
-    }, 0)
-    xml = setCellValue(xml, 'P' + row, valP)
 
     // Formulas M and Q (Excel will recalculate on open)
     xml = setCellFormula(xml, 'M' + row, 'SUM(H' + row + ':L' + row + ')')
@@ -201,5 +258,5 @@ export async function procesarNomina(archivoExcel, mesAnio, archivoLibro) {
   // 8. Generate output ZIP buffer
   const buffer = await zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' })
 
-  return { buffer, encontrados, noEncontrados, sinFila: [], nuevosEmpleados: [] }
+  return { buffer, encontrados, noEncontrados, sinFila: [], nuevosEmpleados: [], nombreArchivo: cfg.nombreArchivo }
 }
