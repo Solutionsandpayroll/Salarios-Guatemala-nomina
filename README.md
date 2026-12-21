@@ -42,11 +42,12 @@ Export con columnas en inglés/español ("Base Salary (Salario Base)", "Net Pay"
 | E | Days Worked |
 | I | Extra Hours 50% + Extra Hours (Holiday) 200% |
 | K | Vacations Day (Vacaciones)_Current |
-| L | Comisiones (Comisiones) + Comisiones from June |
+| L | MAX(`Commissions (Comisiones)`, `Comisiones from June`) — son duplicadas, nunca se suman |
 | N | Employee Contribution Social Security (Deducción IGSS) |
 | O | Income Tax (Impuesto sobre la Renta) |
 | P | Total Deduction − IGSS − ISR |
 | R | Housing Allowance + Other Variable Payments + Transportation Allowances / Support |
+| S | Bono 14 + Bono Aguinaldo (solo en los meses que el export los incluya; si las columnas no existen, la celda queda intacta) |
 | T | Incentive Bonus |
 | W | Net Pay |
 

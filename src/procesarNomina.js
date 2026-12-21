@@ -71,6 +71,8 @@ function setCellFormula(sheetXml, cellRef, formula) {
 // celdas: lista de destinos en el libro.
 //   { col, headers: [...] }        -> 1 header: escribe solo si hay valor numerico.
 //                                     Varios headers: escribe la SUMA siempre (0 si no hay).
+//                                     Con onlyIfPresent: si NINGUN header existe en el
+//                                     archivo de datos, no escribe nada (celda intacta).
 //   { col, computed: fn(emp) }     -> valor calculado, se escribe siempre.
 // nombreEmpleado: fn(emp) -> string con el nombre para casar contra el nombre de hoja.
 
@@ -114,7 +116,12 @@ export const CLIENTES = {
         'Extra Hours (Holiday) 200% (Current Month)',
       ] },
       { col: 'K', headers: ['Vacations Day (Vacaciones)_Current'] },
-      { col: 'L', headers: ['Comisiones (Comisiones)', 'Comisiones from June'] },
+      // "Commissions (Comisiones)" y "Comisiones from June" son duplicadas (mismo valor);
+      // el Total Earning las incluye una sola vez -> tomar max, nunca suma.
+      { col: 'L', computed: (emp) => Math.max(
+        Number(emp['Commissions (Comisiones)']) || 0,
+        Number(emp['Comisiones from June']) || 0
+      ) },
       { col: 'N', headers: ['Employee Contribution Social Security (Deducción IGSS)'] },
       { col: 'O', headers: ['Income Tax (Impuesto sobre la Renta)'] },
       { col: 'P', computed: (emp) => {
@@ -128,6 +135,8 @@ export const CLIENTES = {
         'Other Variable Payments',
         'Transportation Allowances / Support',
       ] },
+      // Bono 14 / Bono Aguinaldo: solo aparecen en algunos meses; si no existen, S queda intacta
+      { col: 'S', headers: ['Bono 14', 'Bono Aguinaldo'], onlyIfPresent: true },
       { col: 'T', headers: ['Incentive Bonus'] },
       { col: 'W', headers: ['Net Pay'] },
     ],
@@ -223,7 +232,9 @@ export async function procesarNomina(archivoExcel, mesAnio, archivoLibro, client
         const v = num(emp[celda.headers[0]])
         if (!isNaN(v)) xml = setCellValue(xml, celda.col + row, v)
       } else {
-        const suma = celda.headers.reduce((acc, h) => {
+        const presentes = celda.headers.filter((h) => emp[h] !== undefined)
+        if (!presentes.length && celda.onlyIfPresent) continue
+        const suma = presentes.reduce((acc, h) => {
           const v = num(emp[h])
           return acc + (isNaN(v) ? 0 : v)
         }, 0)
